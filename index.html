@@ -1,96 +1,122 @@
-<script>
-  const API_URL = 'https://api-tarefas-delta.vercel.app';
-  const form = document.getElementById('form-tarefa');
-  const lista = document.getElementById('lista-tarefas');
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lista de Tarefas</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #f1f5f9; color: #1e293b; display: flex; justify-content: center; padding: 40px 16px; margin: 0; }
+    .container { background: #ffffff; width: 100%; max-width: 600px; padding: 28px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    h1 { margin-top: 0; font-size: 1.5rem; color: #0f172a; }
+    form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+    input, textarea { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; }
+    button { padding: 10px 14px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+    button:hover { opacity: 0.9; }
+    .btn-add { background: #2563eb; color: #fff; }
+    .tarefa { border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .tarefa.concluida { background: #f8fafc; opacity: 0.75; }
+    .tarefa.concluida h3 { text-decoration: line-through; color: #64748b; }
+    .tarefa h3 { margin: 0 0 4px; font-size: 1.05rem; }
+    .tarefa p { margin: 0; font-size: 0.9rem; color: #475569; }
+    .acoes { display: flex; gap: 6px; flex-shrink: 0; }
+    .btn-concluir { background: #16a34a; color: #fff; font-size: 0.8rem; }
+    .btn-editar { background: #e2e8f0; color: #1e293b; font-size: 0.8rem; }
+    .btn-excluir { background: #dc2626; color: #fff; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Minhas Tarefas</h1>
 
-  async function api(caminho, opcoes = {}) {
-    const res = await fetch(`${API_URL}${caminho}`, opcoes);
-    if (!res.ok) {
-      const corpo = await res.json().catch(() => ({}));
-      throw new Error(corpo.error || `Erro ${res.status}`);
+    <form id="form-tarefa">
+      <input type="text" id="titulo" placeholder="Título da tarefa" required />
+      <textarea id="descricao" rows="2" placeholder="Descrição (opcional)"></textarea>
+      <button type="submit" class="btn-add">Adicionar Tarefa</button>
+    </form>
+
+    <div id="lista-tarefas">Carregando tarefas...</div>
+  </div>
+
+  <script>
+   const API_URL = 'https://api-tarefas-delta.vercel.app';
+    const form = document.getElementById('form-tarefa');
+    const lista = document.getElementById('lista-tarefas');
+
+    async function carregarTarefas() {
+      const res = await fetch(`${API_URL}/api/tarefas`);
+      const tarefas = await res.json();
+
+      if (!tarefas.length) {
+        lista.innerHTML = '<p style="color:#64748b">Nenhuma tarefa cadastrada ainda.</p>';
+        return;
+      }
+
+      lista.innerHTML = tarefas.map(t => `
+        <div class="tarefa ${t.concluida ? 'concluida' : ''}">
+          <div>
+            <h3>${t.titulo}</h3>
+            <p>${t.descricao || ''}</p>
+          </div>
+          <div class="acoes">
+            <button class="btn-concluir" onclick="alternarConclusao(${t.id}, '${t.titulo.replace(/'/g, "\\'")}', '${(t.descricao || '').replace(/'/g, "\\'")}', ${!t.concluida})">
+              ${t.concluida ? 'Reabrir' : 'Concluir'}
+            </button>
+            <button class="btn-editar" onclick="editarTarefa(${t.id}, '${t.titulo.replace(/'/g, "\\'")}', '${(t.descricao || '').replace(/'/g, "\\'")}', ${t.concluida})">
+              Editar
+            </button>
+            <button class="btn-excluir" onclick="excluirTarefa(${t.id})">
+              Excluir
+            </button>
+          </div>
+        </div>
+      `).join('');
     }
-    return res.status === 204 ? null : res.json();
-  }
 
-  function enviarJSON(metodo, dados) {
-    return { method: metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) };
-  }
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const titulo = document.getElementById('titulo').value;
+      const descricao = document.getElementById('descricao').value;
 
-  function criarBotao(texto, classe, aoClicar) {
-    const b = document.createElement('button');
-    b.textContent = texto;
-    b.className = classe;
-    b.addEventListener('click', aoClicar);
-    return b;
-  }
+      await fetch(`${API_URL}/api/tarefas`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ titulo, descricao })
+      });
 
-  async function executar(acao) {
-    try { await acao(); await carregarTarefas(); }
-    catch (err) { alert('Não foi possível concluir a ação: ' + err.message); }
-  }
-
-  async function carregarTarefas() {
-    let tarefas;
-    try {
-      tarefas = await api('/api/tarefas');
-    } catch (err) {
-      lista.textContent = 'Erro ao carregar tarefas: ' + err.message;
-      return;
-    }
-
-    lista.replaceChildren();
-    if (!tarefas.length) {
-      const p = document.createElement('p');
-      p.style.color = '#64748b';
-      p.textContent = 'Nenhuma tarefa cadastrada ainda.';
-      lista.append(p);
-      return;
-    }
-
-    for (const t of tarefas) {
-      const card = document.createElement('div');
-      card.className = 'tarefa' + (t.concluida ? ' concluida' : '');
-
-      const texto = document.createElement('div');
-      const h3 = document.createElement('h3');
-      h3.textContent = t.titulo;
-      const p = document.createElement('p');
-      p.textContent = t.descricao || '';
-      texto.append(h3, p);
-
-      const acoes = document.createElement('div');
-      acoes.className = 'acoes';
-      acoes.append(
-        criarBotao(t.concluida ? 'Reabrir' : 'Concluir', 'btn-concluir', () =>
-          executar(() => api(`/api/tarefas/${t.id}`, enviarJSON('PUT',
-            { titulo: t.titulo, descricao: t.descricao, concluida: !t.concluida })))),
-        criarBotao('Editar', 'btn-editar', () => {
-          const novoTitulo = prompt('Novo título:', t.titulo);
-          if (novoTitulo === null || !novoTitulo.trim()) return;
-          const novaDescricao = prompt('Nova descrição:', t.descricao || '');
-          executar(() => api(`/api/tarefas/${t.id}`, enviarJSON('PUT',
-            { titulo: novoTitulo, descricao: novaDescricao ?? '', concluida: t.concluida })));
-        }),
-        criarBotao('Excluir', 'btn-excluir', () => {
-          if (!confirm('Deseja excluir esta tarefa?')) return;
-          executar(() => api(`/api/tarefas/${t.id}`, { method: 'DELETE' }));
-        })
-      );
-
-      card.append(texto, acoes);
-      lista.append(card);
-    }
-  }
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const titulo = document.getElementById('titulo').value;
-    const descricao = document.getElementById('descricao').value;
-    executar(async () => {
-      await api('/api/tarefas', enviarJSON('POST', { titulo, descricao }));
       form.reset();
+      carregarTarefas();
     });
-  });
 
-  carregarTarefas();
-</script>
+    async function alternarConclusao(id, titulo, descricao, concluida) {
+      await fetch(`${API_URL}/api/tarefas/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ titulo, descricao, concluida })
+      });
+      carregarTarefas();
+    }
+
+    async function editarTarefa(id, tituloAtual, descricaoAtual, concluida) {
+      const novoTitulo = prompt('Novo título:', tituloAtual);
+      if (novoTitulo === null || !novoTitulo.trim()) return;
+      const novaDescricao = prompt('Nova descrição:', descricaoAtual);
+
+      await fetch(`${API_URL}/api/tarefas/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ titulo: novoTitulo, descricao: novaDescricao, concluida })
+      });
+      carregarTarefas();
+    }
+
+    async function excluirTarefa(id) {
+      if (!confirm('Deseja excluir esta tarefa?')) return;
+      await fetch(`${API_URL}/api/tarefas/${id}`, { method: 'DELETE' });
+      carregarTarefas();
+    }
+
+    carregarTarefas();
+  </script>
+</body>
+</html>
